@@ -2424,6 +2424,28 @@ test("img-no-alt flags MUI <CardMedia component=\"img\"> without alt (issue #714
   assert.deepStrictEqual(rulesFor('<CardMedia component="iframe" src="https://example.com" />\n'), []);
 });
 
+test("img-no-alt flags <input type=\"image\"> without alt (issue #784)", () => {
+  const lines = (src, file = "search.html") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "img-no-alt").map((f) => f.line);
+  assert.deepStrictEqual(lines('<form action="/search">\n  <input type="search" name="q" aria-label="Search" />\n  <input type="image" src="/icons/search.svg" />\n</form>\n'), [3]);
+  assert.deepStrictEqual(lines('<input type=image src="/a.svg">\n'), [1]);
+  assert.deepStrictEqual(lines("<input type='image' src='/a.svg'>\n"), [1]);
+  assert.deepStrictEqual(lines('<input TYPE="IMAGE" src="/a.svg">\n'), [1]);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" />\n', "Search.tsx"), [1]);
+  // The same exceptions as <img>: alt (also empty or bound), aria-label, aria-labelledby, a spread.
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" alt="Search">\n'), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" alt="">\n'), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" :alt="label">\n', "Search.vue"), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" [alt]="label">\n', "search.component.html"), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" aria-label="Search">\n'), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" aria-labelledby="search-label">\n'), []);
+  assert.deepStrictEqual(lines('<input type="image" src="/a.svg" {...props} />\n', "Search.tsx"), []);
+  // Other inputs stay quiet.
+  assert.deepStrictEqual(lines('<input type="submit" value="Search">\n'), []);
+  assert.deepStrictEqual(lines('<input type="text" name="q">\n'), []);
+  assert.deepStrictEqual(lines('<input name="q">\n'), []);
+  assert.deepStrictEqual(lines('<input data-type="image" type="text">\n'), []);
+});
+
 test("img-no-alt flags TDesign <t-image> and <TImage> without alt, and ignores <t-image-viewer>", () => {
   const rulesFor = (src) => scanSource(src, "Cover.vue").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" fit="cover" />\n</template>\n'), ["img-no-alt"]);

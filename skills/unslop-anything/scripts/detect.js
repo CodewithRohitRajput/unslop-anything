@@ -2579,19 +2579,6 @@ const rules = [
         const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
       }
-       for (const m of matches(/\b(?:BoxShadow|Shadow)\(/, code)) {
-        let depth = 1;
-        let i = m.index + m[0].length;
-        for (; i < code.length && depth > 0; i++) {
-          if (code[i] === "(") depth++;
-          else if (code[i] === ")") depth--;
-        }
-        const args = code.slice(m.index + m[0].length, i - 1);
-        if (/^\s*color:/.test(args)) continue; // already caught by main regex
-        const colorMatch = /\bcolor:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)/.exec(args);
-        if (!colorMatch) continue;
-        if (isGlowValue(colorMatch[1].trim(), stack)) hits.push(m.index);
-      }
       return hits;
     },
   },
@@ -4563,14 +4550,16 @@ const rules = [
       // <img> too. shadcn/ui and Radix <AvatarImage> / <AvatarPrimitive.Image> / <Avatar.Image> (#400)
       // render a plain <img> too.
       // MUI's <CardMedia component="img"> renders a plain <img> too (#714).
+      // <input type="image"> is an image submit button and needs alt the same way (#784).
       const budget = { spent: 0 };
-      for (const m of matches(/<(?:img|enhanced:img|Image|Picture|NuxtImg|NuxtPicture|nuxt-img|nuxt-picture|v-img|VImg|ion-img|IonImg|q-img|QImg|el-image|ElImage|StaticImage|GatsbyImage|p-image|n-image|NImage|a-image|AImage|t-image|TImage|van-image|VanImage|AvatarImage|AvatarPrimitive\.Image|Avatar\.Image|CardMedia)(?=[\s/>])/, code)) {
+      for (const m of matches(/<(?:img|enhanced:img|Image|Picture|NuxtImg|NuxtPicture|nuxt-img|nuxt-picture|v-img|VImg|ion-img|IonImg|q-img|QImg|el-image|ElImage|StaticImage|GatsbyImage|p-image|n-image|NImage|a-image|AImage|t-image|TImage|van-image|VanImage|AvatarImage|AvatarPrimitive\.Image|Avatar\.Image|CardMedia|input)(?=[\s/>])/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if ((tag.startsWith("<Image") || tag.startsWith("<Picture")) && !/\ssrc\s*=/.test(tag)) continue;
         if (tag.startsWith("<Avatar.Image") && /\ssource\s*=/.test(tag) && !/\ssrc\s*=/.test(tag)) continue;
         if (tag.startsWith("<CardMedia") && !/\scomponent\s*=\s*(?:"img"|'img'|\{\s*["'`]img["'`]\s*\})/.test(tag)) continue;
+        if (tag.startsWith("<input") && !/\stype\s*=\s*(?:"image"|'image'|image(?![\w-]))/i.test(tag)) continue;
         const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
         let hasAltShorthand = false;
         let hasSpread = false;
@@ -4597,26 +4586,6 @@ const rules = [
             roleAttr[1],
           );
         if (!hasAlt && !decorative && !hasImageAriaAlternative(tag, m[0].length, stack)) hits.push(m.index);
-      }
-
-  for (const m of matches(/<input(?=[\s/>])/, code)) {
-        if (budget.spent > SCAN_BUDGET) break;
-        const end = budgetedTagEnd(code, m.index, budget);
-        const tag = code.slice(m.index, end === -1 ? undefined : end);
-        if (!/\btype\s*=\s*(?:"image"|'image'|image)(?!\w)/i.test(tag)) continue;
-        const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
-        let hasAltShorthand = false;
-        let hasSpread = false;
-        walkTag(tag, m[0].length, undefined, (open, close) => {
-          const expression = tag.slice(open, close).trim();
-          const before = tag.slice(0, open - 1).trimEnd();
-          if (expression === "alt" && !before.endsWith("=")) hasAltShorthand = true;
-          if (expression.startsWith("...")) hasSpread = true;
-        });
-        const hasAlt = /[\s:\[.]alt\]?\s*=/.test(stripped)
-          || hasAltShorthand
-          || hasSpread;
-        if (!hasAlt && !hasImageAriaAlternative(tag, m[0].length, stack)) hits.push(m.index);
       }
       return hits;
     },
