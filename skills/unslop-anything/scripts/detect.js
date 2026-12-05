@@ -4598,6 +4598,26 @@ const rules = [
           );
         if (!hasAlt && !decorative && !hasImageAriaAlternative(tag, m[0].length, stack)) hits.push(m.index);
       }
+
+  for (const m of matches(/<input(?=[\s/>])/, code)) {
+        if (budget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index, budget);
+        const tag = code.slice(m.index, end === -1 ? undefined : end);
+        if (!/\btype\s*=\s*(?:"image"|'image'|image)(?!\w)/i.test(tag)) continue;
+        const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
+        let hasAltShorthand = false;
+        let hasSpread = false;
+        walkTag(tag, m[0].length, undefined, (open, close) => {
+          const expression = tag.slice(open, close).trim();
+          const before = tag.slice(0, open - 1).trimEnd();
+          if (expression === "alt" && !before.endsWith("=")) hasAltShorthand = true;
+          if (expression.startsWith("...")) hasSpread = true;
+        });
+        const hasAlt = /[\s:\[.]alt\]?\s*=/.test(stripped)
+          || hasAltShorthand
+          || hasSpread;
+        if (!hasAlt && !hasImageAriaAlternative(tag, m[0].length, stack)) hits.push(m.index);
+      }
       return hits;
     },
   },
