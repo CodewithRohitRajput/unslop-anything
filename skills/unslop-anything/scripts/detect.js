@@ -2747,18 +2747,22 @@ const rules = [
         const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
       }
-       for (const m of matches(/\b(?:BoxShadow|Shadow)\(/, code)) {
-        let depth = 1;
-        let i = m.index + m[0].length;
-        for (; i < code.length && depth > 0; i++) {
-          if (code[i] === "(") depth++;
-          else if (code[i] === ")") depth--;
+      // Dart arguments are named, so color: may follow blurRadius or offset. Only the call's own
+      // top-level color: counts; a first-argument color: is read by the pattern above (#725).
+      if (stack === "dart") {
+        const dart = maskStrings(code, "dart");
+        const colorArg = /\s*color\s*:\s*/y;
+        const colorFirst = /\(\s*color:/y;
+        let spent = 0;
+        for (const m of matches(/\b(?:BoxShadow|Shadow)\(/, dart)) {
+          if (spent > SCAN_BUDGET) break;
+          const open = m.index + m[0].length - 1;
+          const close = closeIndex(dart, open);
+          spent += (close >= 0 ? close : dart.length) - open;
+          colorFirst.lastIndex = open;
+          if (close < 0 || colorFirst.test(dart)) continue;
+          if (isGlowValue(namedCallArgument(dart, open + 1, close - 1, colorArg).trim(), stack)) hits.push(m.index);
         }
-        const args = code.slice(m.index + m[0].length, i - 1);
-        if (/^\s*color:/.test(args)) continue; // already caught by main regex
-        const colorMatch = /\bcolor:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)/.exec(args);
-        if (!colorMatch) continue;
-        if (isGlowValue(colorMatch[1].trim(), stack)) hits.push(m.index);
       }
       return hits;
     },

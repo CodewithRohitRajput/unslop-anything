@@ -6217,6 +6217,24 @@ test("glow-shadow flags Flutter text Shadow(color: ...), not neutral ones (issue
   assert.deepStrictEqual(glowLines("const s = BoxShadow(color: Colors.black54, blurRadius: 4);\n"), []);
 });
 
+test("glow-shadow reads a Flutter BoxShadow or Shadow color: after other arguments (issue #725)", () => {
+  const glowLines = (src) => scanSource(src, "card.dart").filter((f) => f.rule === "glow-shadow").map((f) => f.line);
+  assert.deepStrictEqual(glowLines("BoxDecoration(\n  boxShadow: [\n    BoxShadow(\n      blurRadius: 24,\n      offset: const Offset(0, 8),\n      color: Colors.purple.withOpacity(0.4),\n    ),\n  ],\n)\n"), [3]);
+  assert.deepStrictEqual(glowLines("TextStyle(shadows: [Shadow(blurRadius: 12, color: Colors.cyan)])\n"), [1]);
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 8,\n  color: Color(0xFF7C3AED).withOpacity(0.5))\n"), [1]);
+  // The first-argument form is still reported once.
+  assert.deepStrictEqual(glowLines("BoxShadow(color: Colors.purple.withOpacity(0.4), blurRadius: 24)\n"), [1]);
+  // Near misses stay quiet.
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 24, color: Colors.black26)\n"), []);
+  assert.deepStrictEqual(glowLines("BoxShadow(offset: const Offset(0, 4), color: Colors.black.withOpacity(0.1))\n"), []);
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 8, color: Theme.of(context).shadowColor)\n"), []);
+  // Only the call's own color: counts, not one inside a nested call.
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 8, offset: shift(color: Colors.purple), color: Colors.black26)\n"), []);
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 8, offset: const Offset(0, 4)), Container(color: Colors.purple)\n"), []);
+  // A color: inside a string is not an argument.
+  assert.deepStrictEqual(glowLines("BoxShadow(blurRadius: 8, label: 'color: Colors.purple')\n"), []);
+});
+
 test("sparkle-icon catches Primer SparkleFillIcon and SparklesFillIcon (issue #302)", () => {
   const sparkleLines = (src, file = "Button.tsx") =>
     scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
