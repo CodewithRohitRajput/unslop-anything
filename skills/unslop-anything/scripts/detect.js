@@ -2579,6 +2579,19 @@ const rules = [
         const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
       }
+       for (const m of matches(/\b(?:BoxShadow|Shadow)\(/, code)) {
+        let depth = 1;
+        let i = m.index + m[0].length;
+        for (; i < code.length && depth > 0; i++) {
+          if (code[i] === "(") depth++;
+          else if (code[i] === ")") depth--;
+        }
+        const args = code.slice(m.index + m[0].length, i - 1);
+        if (/^\s*color:/.test(args)) continue; // already caught by main regex
+        const colorMatch = /\bcolor:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)/.exec(args);
+        if (!colorMatch) continue;
+        if (isGlowValue(colorMatch[1].trim(), stack)) hits.push(m.index);
+      }
       return hits;
     },
   },
